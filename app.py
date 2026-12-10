@@ -57,16 +57,23 @@ def provider_config():
     raw = os.getenv("THE_LORD_AI_PROVIDERS", "{}")
     try:
         data = json.loads(raw)
-        return data if isinstance(data, dict) else {}
+        data = data if isinstance(data, dict) else {}
     except json.JSONDecodeError:
-        return {}
+        data = {}
+    quantum = data.get("quantum-ultra")
+    if not isinstance(quantum, dict) or not quantum.get("url"):
+        data["quantum-ultra"] = {
+            "url": os.getenv("THE_LORD_IONOS_FALLBACK_URL", "https://ionos-ki.onrender.com/api/chat"),
+            "fallback": True
+        }
+    return data
 
 def public_agents():
     configured = provider_config()
     result = []
     for item in AGENT_CATALOG:
         cfg = configured.get(item["id"], {})
-        result.append({**item, "connected": bool(cfg.get("url")), "status": "configured" if cfg.get("url") else "awaiting_endpoint"})
+        result.append({**item, "connected": bool(cfg.get("url")), "status": "configured" if cfg.get("url") else "awaiting_endpoint", "provider": "IONOS-KI fallback" if cfg.get("fallback") else item["name"]})
     return result
 
 def call_provider(agent_id, prompt, context=None, language="de"):
@@ -85,13 +92,13 @@ def call_provider(agent_id, prompt, context=None, language="de"):
         headers["Authorization"] = "Bearer " + os.environ[token_env]
     payload = {"message": prompt, "prompt": prompt, "context": context or {}, "agent": agent_id}
     try:
-        response = requests.post(url, json=payload, headers=headers, timeout=(5, 35))
+        response = requests.post(url, json=payload, headers=headers, timeout=(5, 65))
         response.raise_for_status()
         try:
             body = response.json()
         except ValueError:
             body = {"text": response.text[:12000]}
-        return {"agent_id": agent_id, "status": "ok", "response": body}
+        return {"agent_id": agent_id, "status": "ok", "response": body, "provider": "ionos" if cfg.get("fallback") else agent_id}
     except requests.RequestException as exc:
         return {"agent_id": agent_id, "status": "error", "message": str(exc)[:500]}
 
@@ -219,7 +226,7 @@ def avatar_chat():
         if not answer and isinstance(payload.get("choices"), list) and payload["choices"]:
             answer = payload["choices"][0].get("message", {}).get("content")
         if answer:
-            return jsonify({"ok":True,"answer":str(answer),"provider":"quantum-ultra","language":language})
+            return jsonify({"ok":True,"answer":str(answer),"provider":result.get("provider", "quantum-ultra"),"language":language})
         return jsonify({"error":"Der Quantum-Ultra-Provider hat keine lesbare Antwort geliefert."}), 502
     return jsonify({"error":"AUREALIS ist visuell bereit, aber der KI-Endpunkt ist noch nicht verbunden. Hinterlege OPENAI_API_KEY oder konfiguriere den Quantum-Ultra-Provider in Render."}), 503
 
