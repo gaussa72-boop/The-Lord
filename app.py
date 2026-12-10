@@ -211,7 +211,7 @@ def avatar_chat():
         if isinstance(payload, str):
             answer = payload
         elif isinstance(payload, dict):
-            answer = payload.get("answer") or payload.get("response") or payload.get("text")
+            answer = payload.get("answer") or payload.get("response") or payload.get("reply") or payload.get("text")
             if isinstance(answer, dict):
                 answer = answer.get("content") or answer.get("text")
         else:
